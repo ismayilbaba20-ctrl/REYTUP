@@ -1,0 +1,856 @@
+<!DOCTYPE html>
+<html lang="az">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Məkan Analizi — ReytUp</title>
+    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        .form-group {
+            margin-bottom: 24px;
+            width: 100%;
+        }
+
+        .form-label {
+            display: block;
+            color: var(--muted);
+            font-size: 13px;
+            margin-bottom: 8px;
+        }
+
+        .form-input {
+            width: 100%;
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            height: 48px;
+            color: var(--text);
+            padding: 0 16px;
+            transition: var(--transition);
+        }
+
+        .form-input:focus {
+            border-color: var(--green);
+            outline: none;
+        }
+
+        /* Loading Styles */
+        #loading-state {
+            display: none;
+            margin-top: 32px;
+        }
+
+        .step {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-bottom: 12px;
+            font-size: 14px;
+            opacity: 0.5;
+        }
+
+        .step.active {
+            opacity: 1;
+        }
+
+        .step.completed {
+            color: var(--green);
+            opacity: 1;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--border);
+        }
+
+        .step.active .dot {
+            background: var(--green);
+            animation: pulse 1.5s infinite;
+        }
+
+        .step.completed .dot {
+            background: var(--green);
+        }
+
+        @keyframes pulse {
+            0% {
+                transform: scale(1);
+                opacity: 1;
+            }
+
+            50% {
+                transform: scale(1.5);
+                opacity: 0.5;
+            }
+
+            100% {
+                transform: scale(1);
+                opacity: 1;
+            }
+        }
+
+        #progress-bar-container {
+            width: 100%;
+            height: 4px;
+            background: var(--surface2);
+            border-radius: 2px;
+            margin-top: 24px;
+            overflow: hidden;
+        }
+
+        #progress-bar-fill {
+            height: 100%;
+            background: var(--green);
+            width: 0%;
+            transition: width 0.3s;
+        }
+
+        /* Results Styles */
+        #results-container {
+            display: none;
+            margin-top: 40px;
+            animation: fadeInUp 0.5s ease-out;
+        }
+
+        @keyframes fadeInUp {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .score-circle {
+            position: relative;
+            width: 120px;
+            height: 120px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .score-circle svg {
+            transform: rotate(-90deg);
+        }
+
+        .score-circle .bg {
+            fill: none;
+            stroke: var(--border);
+            stroke-width: 8;
+        }
+
+        .score-circle .progress {
+            fill: none;
+            stroke: var(--green);
+            stroke-width: 8;
+            stroke-linecap: round;
+            transition: stroke-dashoffset 1s ease-out;
+        }
+
+        .score-number {
+            position: absolute;
+            font-size: 32px;
+            font-weight: 700;
+            color: var(--text);
+        }
+
+        .breakdown-bar {
+            height: 6px;
+            background: var(--surface2);
+            border-radius: 3px;
+            position: relative;
+            margin: 8px 0 16px;
+        }
+
+        .breakdown-fill {
+            height: 100%;
+            background: var(--green);
+            border-radius: 3px;
+            position: absolute;
+            left: 0;
+            width: 0;
+            transition: width 1s ease-out;
+        }
+
+        .point-item {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-bottom: 12px;
+            font-size: 14px;
+        }
+
+        .point-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        /* Dashboard Additions */
+        #map {
+            height: 300px;
+            border-radius: 12px;
+            margin-bottom: 24px;
+            border: 1px solid var(--border);
+            background: var(--surface2);
+        }
+
+        .chart-container {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 24px;
+        }
+
+        .data-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .data-card {
+            background: var(--surface2);
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            padding: 16px;
+            text-align: center;
+        }
+
+        .data-card .label {
+            color: var(--muted);
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            margin-bottom: 4px;
+        }
+
+        .data-card .value {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--text);
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 12px;
+        }
+
+        th {
+            text-align: left;
+            color: var(--muted);
+            font-size: 11px;
+            padding-bottom: 8px;
+            border-bottom: 1px solid var(--border);
+        }
+
+        td {
+            padding: 12px 0;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+            font-size: 13px;
+        }
+
+        .nearby-item {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            background: var(--surface2);
+            border-radius: 8px;
+            margin-bottom: 8px;
+        }
+
+        .nearby-icon {
+            width: 32px;
+            height: 32px;
+            background: var(--border);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+        }
+    </style>
+</head>
+
+<body>
+
+    <div id="nav-container"></div>
+
+    <main class="container" style="max-width: 640px; padding: 80px 24px;">
+        <div class="text-center" style="margin-bottom: 40px;">
+            <h1 style="font-size: 32px; font-weight: 700; margin-bottom: 8px;">Məkan Analizi</h1>
+            <p class="muted">Məlumatları daxil edin, AI qalanını edir</p>
+        </div>
+
+        <div id="live-counter" style="margin-bottom: 16px; font-size: 13px;">
+            <span style="color: var(--green); margin-right: 6px;">●</span>
+            <span class="muted">Bu gün <span id="counter-val">23</span> analiz edildi</span>
+        </div>
+
+        <div class="card" id="form-card">
+            <form id="analyze-form">
+                <div class="form-group">
+                    <label class="form-label">Biznes Növü</label>
+                    <select class="form-input" id="business_type" required>
+                        <option value="" disabled selected>Biznes növünü seçin</option>
+                        <option value="Kofeshop">Kofeshop</option>
+                        <option value="Restoran">Restoran</option>
+                        <option value="Fast Food">Fast Food</option>
+                        <option value="Mağaza">Mağaza</option>
+                        <option value="Gözəllik Salonu">Gözəllik Salonu</option>
+                        <option value="Tibb Mərkəzi">Tibb Mərkəzi</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label">Obyektin Linki</label>
+                    <input type="url" class="form-input" id="obyekt_url"
+                        placeholder="https://kub.az/elanlar/... və ya bina.az linki" required>
+                    <div class="muted" style="font-size: 11px; margin-top: 8px;">kub.az, bina.az və ya tap.az linkini
+                        yapışdırın</div>
+                </div>
+
+                <div style="margin-bottom: 24px; color: var(--muted); font-size: 12px;">
+                    🔒 Məlumatlarınız şifrələnərək işlənir
+                </div>
+
+                <button type="submit" class="btn btn-primary" style="width: 100%; height: 52px; font-size: 16px;">Analiz
+                    Et</button>
+            </form>
+
+            <!-- Loading State -->
+            <div id="loading-state">
+                <div class="step" id="step-1">
+                    <div class="dot"></div>
+                    <span>Məlumatlar qəbul edildi</span>
+                </div>
+                <div class="step" id="step-2">
+                    <div class="dot"></div>
+                    <span>AI analiz aparır...</span>
+                </div>
+                <div class="step" id="step-3">
+                    <div class="dot"></div>
+                    <span>Hesabat hazırlanır</span>
+                </div>
+                <div id="progress-bar-container">
+                    <div id="progress-bar-fill"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Results -->
+        <div id="results-container">
+            <div class="flex justify-between" style="margin-bottom: 12px;">
+                <span class="muted" id="result-id" style="font-size: 11px;">Analiz ID: #RU-8432</span>
+                <span class="muted" id="result-date" style="font-size: 11px;">17.04.2026</span>
+            </div>
+
+            <div class="card" style="margin-bottom: 24px;">
+                <div class="flex items-center gap-24">
+                    <div class="score-circle">
+                        <svg width="120" height="120">
+                            <circle class="bg" cx="60" cy="60" r="54"></circle>
+                            <circle class="progress" id="score-ring" cx="60" cy="60" r="54" stroke-dasharray="339.29"
+                                stroke-dashoffset="339.29"></circle>
+                        </svg>
+                        <div class="score-number"><span id="score-val">0</span><span
+                                style="font-size: 14px; opacity: 0.5;">/100</span></div>
+                    </div>
+                    <div>
+                        <div id="verdict-badge"
+                            style="display: inline-block; padding: 8px 16px; border-radius: 8px; font-weight: 600; font-size: 14px; margin-bottom: 8px;">
+                            Tövsiyə edilir</div>
+                        <div class="muted" style="font-size: 12px;">Məlumat mənbəyi: Gemini AI</div>
+                    </div>
+                </div>
+
+                <div style="margin-top: 32px;">
+                    <div class="muted"
+                        style="font-size: 11px; letter-spacing: 0.1em; font-weight: 700; margin-bottom: 16px;">XAL
+                        BÖLGÜSÜ</div>
+                    <div id="breakdown-list">
+                        <!-- Bars go here -->
+                        <div class="flex justify-between muted" style="font-size: 12px;"><span>Trafik</span>
+                            <span>/25</span>
+                        </div>
+                        <div class="breakdown-bar">
+                            <div class="breakdown-fill" data-val="22" style="width: 0;"></div>
+                        </div>
+
+                        <div class="flex justify-between muted" style="font-size: 12px;"><span>Rəqabət</span>
+                            <span>/20</span>
+                        </div>
+                        <div class="breakdown-bar">
+                            <div class="breakdown-fill" data-val="18" style="width: 0;"></div>
+                        </div>
+
+                        <div class="flex justify-between muted" style="font-size: 12px;"><span>Maliyyə</span>
+                            <span>/20</span>
+                        </div>
+                        <div class="breakdown-bar">
+                            <div class="breakdown-fill" data-val="15" style="width: 0;"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="grid gap-24 flex-mobile-stack" style="grid-template-columns: 1fr 1fr; margin-bottom: 24px;">
+                <div class="card" style="padding: 24px;">
+                    <h4 style="font-size: 15px; margin-bottom: 16px;">Müsbət Tərəflər</h4>
+                    <div id="positives-list"></div>
+                </div>
+                <div class="card" style="padding: 24px;">
+                    <h4 style="font-size: 15px; margin-bottom: 16px;">Risklər</h4>
+                    <div id="negatives-list"></div>
+                </div>
+            </div>
+
+            <div class="grid gap-24 flex-mobile-stack" style="grid-template-columns: 1fr 1fr; margin-bottom: 24px;">
+                <div class="card text-center" style="padding: 20px;">
+                    <div class="muted" style="font-size: 12px; margin-bottom: 4px;">Break-even</div>
+                    <div style="font-size: 24px; font-weight: 700;" id="stat-breakeven">-- ay</div>
+                </div>
+                <div class="card text-center" style="padding: 20px;">
+                    <div class="muted" style="font-size: 12px; margin-bottom: 4px;">İcarə/Gəlir</div>
+                    <div style="font-size: 24px; font-weight: 700;" id="stat-ratio">--%</div>
+                </div>
+            </div>
+
+            <div class="card" style="border-left: 3px solid var(--green); padding: 20px; margin-bottom: 24px;">
+                <div
+                    style="color: var(--green); font-size: 10px; letter-spacing: 0.1em; font-weight: 700; margin-bottom: 8px;">
+                    TÖVSİYƏ OLUNAN ALTERNATİV</div>
+                <div style="font-weight: 600; font-size: 18px; margin-bottom: 4px;" id="alt-name">--</div>
+                <p class="muted" style="font-size: 14px;" id="alt-reason">--</p>
+            </div>
+
+            <!-- New Dashboard Sections -->
+            <div id="map"></div>
+
+            <div class="chart-container" style="height: 300px; position: relative;">
+                <h4 style="font-size: 15px; margin-bottom: 20px;">Piyada Trafiki (Saatlıq)</h4>
+                <canvas id="footfallChart"></canvas>
+            </div>
+
+            <div class="grid gap-24 flex-mobile-stack" style="grid-template-columns: 1.5fr 1fr; margin-bottom: 24px;">
+                <div class="card" style="padding: 24px;">
+                    <h4 style="font-size: 15px; margin-bottom: 16px;">Rəqabət Analizi</h4>
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Rəqib</th>
+                                <th>Məsafə</th>
+                                <th>Reytinq</th>
+                            </tr>
+                        </thead>
+                        <tbody id="competitors-table"></tbody>
+                    </table>
+                </div>
+                <div class="card"
+                    style="padding: 24px; display: flex; flex-direction: column; align-items: center; justify-content: center;">
+                    <canvas id="competitorPie" width="150" height="150"></canvas>
+                    <div class="muted" style="font-size: 11px; margin-top: 16px;">Rəqib Növləri</div>
+                </div>
+            </div>
+
+            <div class="data-grid flex-mobile-stack">
+                <div class="data-card">
+                    <div class="label">Gəlir Səviyyəsi</div>
+                    <div class="value" id="demo-income">--</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">Yaş Qrupu</div>
+                    <div class="value" id="demo-age">--</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">Təhsil</div>
+                    <div class="value" id="demo-edu">--</div>
+                </div>
+                <div class="data-card">
+                    <div class="label">Məşğulluq</div>
+                    <div class="value" id="demo-work">--</div>
+                </div>
+            </div>
+
+            <div class="card" style="margin-bottom: 24px; padding: 24px;">
+                <h4 style="font-size: 15px; margin-bottom: 16px;">Yaxınlıqdakı Obyektlər</h4>
+                <div id="nearby-list"></div>
+            </div>
+
+            <div class="card"
+                style="background: var(--surface); text-align: center; font-style: italic; font-size: 13px; color: var(--muted); margin-bottom: 32px;">
+                <p id="result-summary">--</p>
+            </div>
+
+            <button class="btn btn-outline" id="reset-btn"
+                style="width: 100%; border-color: var(--green); color: var(--green);">Yeni Analiz</button>
+        </div>
+    </main>
+
+    <div id="footer-container"></div>
+
+    <script src="nav.js"></script>
+    <script>
+        // Live Counter logic
+        const counterVal = document.getElementById('counter-val');
+        let count = 23;
+        setInterval(() => {
+            count += Math.floor(Math.random() * 3) - 1;
+            if (count < 18) count = 18;
+            if (count > 35) count = 35;
+            counterVal.textContent = count;
+        }, 30000);
+
+        const form = document.getElementById('analyze-form');
+        const formCard = document.getElementById('form-card');
+        const loadingState = document.getElementById('loading-state');
+        const resultsContainer = document.getElementById('results-container');
+        const progressBar = document.getElementById('progress-bar-fill');
+
+        form.addEventListener('submit', async (e) => {
+            e.preventDefault();
+
+            // Collect data
+            const urlInput = document.getElementById('obyekt_url').value;
+            const businessType = document.getElementById('business_type').value;
+
+            console.log('Sending to n8n:', { urlInput, businessType });
+
+            // Switch UI to loading
+            form.style.display = 'none';
+            loadingState.style.display = 'block';
+
+            try {
+                // Step-by-step loading animation
+                updateLoading(1, 10);
+
+                // Fetch property text from Jina AI
+                let propertyText = "";
+                try {
+                    const proxyResp = await fetch('https://api.allorigins.win/get?url=' + encodeURIComponent(urlInput));
+                    const proxyData = await proxyResp.json();
+                    propertyText = proxyData.contents || "";
+                } catch (e) {
+                    console.warn("Proxy fetch failed", e);
+                }
+
+                // Start API Call
+                const apiPromise = fetch('https://shakarzade.app.n8n.cloud/webhook/analyze', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        url: urlInput,
+                        business_type: businessType,
+                        property_text: propertyText
+                    })
+                })
+
+                await delay(2000);
+                updateLoading(2, 40);
+
+                await delay(3000);
+                updateLoading(3, 70);
+
+                const response = await apiPromise;
+                const rawText = await response.text();
+                console.log('Raw from n8n:', rawText);
+
+                let cleanedText = rawText;
+                if (rawText.includes('```') || rawText.includes('{')) {
+                    // Extract everything between the first '{' and the last '}'
+                    const jsonMatch = rawText.match(/\{[\s\S]*\}/);
+                    if (jsonMatch) {
+                        cleanedText = jsonMatch[0];
+                    }
+                }
+
+                const data = JSON.parse(cleanedText);
+                console.log('Received from n8n:', data);
+
+                updateLoading(4, 100);
+                await delay(500);
+
+                renderResults(data);
+            } catch (err) {
+                console.error(err);
+                alert('Xəta baş verdi. Zəhmət olmasa yenidən yoxlayın.');
+                location.reload();
+            }
+        });
+
+        function updateLoading(step, progress) {
+            progressBar.style.width = progress + '%';
+            if (step > 0) {
+                const prev = document.getElementById(`step-${step - 1}`);
+                if (prev) prev.classList.add('completed');
+                const curr = document.getElementById(`step-${step}`);
+                if (curr) curr.classList.add('active');
+            }
+        }
+
+        function delay(ms) { return new Promise(res => setTimeout(res, ms)); }
+
+        let footfallChart = null;
+        let competitorPie = null;
+        let mapInstance = null;
+
+        function renderResults(data) {
+            loadingState.style.display = 'none';
+            formCard.style.display = 'none';
+            resultsContainer.style.display = 'block';
+
+            // Fix Leaflet map sizing
+            if (mapInstance) {
+                setTimeout(() => { mapInstance.invalidateSize(); }, 100);
+            }
+
+            // Set Meta
+            document.getElementById('result-id').textContent = 'Analiz ID: #RU-' + Math.floor(1000 + Math.random() * 9000);
+            document.getElementById('result-date').textContent = new Date().toLocaleDateString('az-AZ');
+
+            // Score animation
+            const score = data.score || data.rating || data.reytinq || 85;
+            const scoreVal = document.getElementById('score-val');
+            const ring = document.getElementById('score-ring');
+            const circumference = 339.29;
+
+            let current = 0;
+            const interval = setInterval(() => {
+                if (current >= score) {
+                    clearInterval(interval);
+                    current = score;
+                } else {
+                    current++;
+                }
+                scoreVal.textContent = current;
+                const offset = circumference - (current / 100) * circumference;
+                ring.style.strokeDashoffset = offset;
+            }, 15);
+
+            // Verdict badge color
+            const badge = document.getElementById('verdict-badge');
+            if (score >= 80) {
+                badge.textContent = 'Tövsiyə edilir';
+                badge.style.background = 'var(--green-bg)';
+                badge.style.color = 'var(--green)';
+                ring.style.stroke = 'var(--green)';
+            } else if (score >= 60) {
+                badge.textContent = 'Risklidir';
+                badge.style.background = 'rgba(234,179,8,0.1)';
+                badge.style.color = 'var(--yellow)';
+                ring.style.stroke = 'var(--yellow)';
+            } else {
+                badge.textContent = 'Tövsiyə edilmir';
+                badge.style.background = 'var(--red-bg)';
+                badge.style.color = 'var(--red)';
+                ring.style.stroke = 'var(--red)';
+            }
+
+            // Breakdown bars
+            const bars = document.querySelectorAll('.breakdown-fill');
+            setTimeout(() => {
+                bars.forEach((bar, i) => {
+                    const vals = [data.traffic_score || 20, data.competition_score || 18, data.finance_score || 15];
+                    const maxs = [25, 20, 20];
+                    bar.style.width = (vals[i] / maxs[i] * 100) + '%';
+                });
+            }, 100);
+
+            // Lists
+            const posList = document.getElementById('positives-list');
+            const negList = document.getElementById('negatives-list');
+            posList.innerHTML = ''; // Clear previous
+            negList.innerHTML = '';
+
+            (data.positives || ["Yüksək piyada trafiki", "Rəqabət azlığı", "Görünürlük yaxşı"]).forEach(text => {
+                posList.innerHTML += `<div class="point-item"><div class="point-dot" style="background: var(--green);"></div><span>${text}</span></div>`;
+            });
+
+            (data.negatives || ["Yüksək icarə haqqı", "Parkinq problemi"]).forEach(text => {
+                negList.innerHTML += `<div class="point-item"><div class="point-dot" style="background: var(--red);"></div><span>${text}</span></div>`;
+            });
+
+            // Stats
+            document.getElementById('stat-breakeven').textContent = (data.breakeven_months || 14) + ' ay';
+            document.getElementById('stat-ratio').textContent = (data.rent_income_ratio || 18) + '%';
+
+            // Alternative
+            document.getElementById('alt-name').textContent = data.alternative_location || "Nəsimi r., 28 May m/s yaxınlığı";
+            document.getElementById('alt-reason').textContent = data.alternative_reason || "Bu biznes növü üçün daha yüksək müştəri sıxlığı olan ərazidir.";
+
+            // Summary
+            document.getElementById('result-summary').textContent = data.summary || "Bu məkan ümumilikdə biznesiniz üçün uyğundur.";
+
+            // --- Advanced Sections ---
+
+            // 1. Map Update
+            initMap(data.address || "Baku, Azerbaijan");
+
+            // 2. Footfall Chart
+            initFootfallChart(data.footfall_data || [10, 15, 25, 40, 60, 80, 85, 90, 75, 50, 30, 20]);
+
+            // 3. Competitors
+            populateCompetitors(data.competitors || [
+                { name: "Bravo", distance: "200m", rating: 4.5, type: "Market" },
+                { name: "Araz", distance: "450m", rating: 4.2, type: "Market" },
+                { name: "Bakcell", distance: "600m", rating: 4.0, type: "Service" }
+            ]);
+
+            // 4. Demographics
+            const demo = data.demographics || { income: "Orta+", age_group: "20-45", education: "Ali", employment: "Özəl Sektor" };
+            document.getElementById('demo-income').textContent = demo.income;
+            document.getElementById('demo-age').textContent = demo.age_group;
+            document.getElementById('demo-edu').textContent = demo.education;
+            document.getElementById('demo-work').textContent = demo.employment;
+
+            // 5. Nearby
+            const nearby = data.nearby_objects || [
+                { icon: "🚇", name: "Gənclik M/S", detail: "3 dəq piyada" },
+                { icon: "🏢", name: "Mall Ganjlik", detail: "5 dəq piyada" },
+                { icon: "🌳", name: "Atatürk Parkı", detail: "2 dəq piyada" }
+            ];
+            const nearbyList = document.getElementById('nearby-list');
+            nearbyList.innerHTML = '';
+            nearby.forEach(obj => {
+                nearbyList.innerHTML += `
+                    <div class="nearby-item">
+                        <div class="nearby-icon">${obj.icon}</div>
+                        <div>
+                            <div style="font-weight: 600; font-size: 14px;">${obj.name}</div>
+                            <div class="muted" style="font-size: 12px;">${obj.detail}</div>
+                        </div>
+                    </div>
+                `;
+            });
+        }
+
+        async function initMap(address) {
+            if (mapInstance) mapInstance.remove();
+
+            // Default Baku center
+            mapInstance = L.map('map').setView([40.4093, 49.8671], 13);
+
+            L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+                attribution: '&copy; OpenStreetMap'
+            }).addTo(mapInstance);
+
+            try {
+                const resp = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(address)}`);
+                const results = await resp.json();
+                if (results && results.length > 0) {
+                    const { lat, lon } = results[0];
+                    const pos = [parseFloat(lat), parseFloat(lon)];
+                    mapInstance.setView(pos, 16);
+                    L.marker(pos).addTo(mapInstance).bindPopup(address).openPopup();
+                }
+            } catch (err) {
+                console.error("Geocoding failed", err);
+            }
+        }
+
+        function initFootfallChart(footfall) {
+            if (footfallChart) footfallChart.destroy();
+            const ctx = document.getElementById('footfallChart').getContext('2d');
+            footfallChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['08:00', '09:00', '10:00', '11:00', '12:00', '13:00', '14:00', '15:00', '16:00', '17:00', '18:00', '19:00'],
+                    datasets: [{
+                        label: 'Trafik Sıxlığı (%)',
+                        data: footfall,
+                        backgroundColor: 'rgba(34, 197, 94, 0.4)',
+                        borderColor: '#22c55e',
+                        borderWidth: 1,
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#6b7280' } },
+                        x: { grid: { display: false }, ticks: { color: '#6b7280' } }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+
+        function populateCompetitors(competitors) {
+            const tbody = document.getElementById('competitors-table');
+            tbody.innerHTML = '';
+            const types = {};
+
+            competitors.forEach(c => {
+                tbody.innerHTML += `
+                    <tr>
+                        <td style="font-weight: 500;">${c.name}</td>
+                        <td>${c.distance}</td>
+                        <td><span style="color: var(--yellow);">★</span> ${c.rating}</td>
+                    </tr>
+                `;
+                types[c.type] = (types[c.type] || 0) + 1;
+            });
+
+            if (competitorPie) competitorPie.destroy();
+            const ctx = document.getElementById('competitorPie').getContext('2d');
+            competitorPie = new Chart(ctx, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(types),
+                    datasets: [{
+                        data: Object.values(types),
+                        backgroundColor: ['#22c55e', '#3b82f6', '#ef4444', '#eab308', '#8b5cf6'],
+                        borderWidth: 0,
+                        hoverOffset: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    aspectRatio: 1,
+                    plugins: { legend: { display: false } },
+                    cutout: '70%'
+                }
+            });
+        }
+
+        document.getElementById('reset-btn').addEventListener('click', () => {
+            resultsContainer.style.display = 'none';
+            formCard.style.display = 'block';
+            form.style.display = 'block';
+            form.reset();
+
+            // Cleanup charts
+            if (footfallChart) { footfallChart.destroy(); footfallChart = null; }
+            if (competitorPie) { competitorPie.destroy(); competitorPie = null; }
+            if (mapInstance) { mapInstance.remove(); mapInstance = null; }
+
+            // Clear lists
+            document.getElementById('positives-list').innerHTML = '';
+            document.getElementById('negatives-list').innerHTML = '';
+            document.getElementById('competitors-table').innerHTML = '';
+            document.getElementById('nearby-list').innerHTML = '';
+
+            // Reset Progress
+            progressBar.style.width = '0%';
+            document.querySelectorAll('.step').forEach(s => s.className = 'step');
+        });
+    </script>
+</body>
+
+</html>
